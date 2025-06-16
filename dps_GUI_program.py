@@ -10,6 +10,7 @@ import datetime
 from dps_modbus import Serial_modbus
 from dps_modbus import Dps5005
 from dps_modbus import Import_limits
+from register_monitor import RegisterMonitorWidget
 
 from PyQt5.QtCore import pyqtSlot, pyqtSignal, QRunnable, QThreadPool, QTimer, QThread, QCoreApplication, QObject, QMutex, Qt
 from PyQt5.QtWidgets import QApplication, QMainWindow, QSlider, QAction, QFileDialog, QGraphicsView
@@ -75,9 +76,11 @@ class dps_GUI(QMainWindow):
 	#--- fix font style & size, mainly for HighDpiScaling
 		f = QFont("Liberation Sans", 10)
 		self.setFont(f)
-	
-	#--- PlotWidget
+		#--- PlotWidget
 		self.pg_plot_setup()
+		
+	#--- Add Register Monitor Tab
+		self.setup_register_monitor()
 		
 	#--- threading
 		self.threadpool = QThreadPool()
@@ -201,6 +204,22 @@ class dps_GUI(QMainWindow):
 	# scales ViewBox to scene
 		self.p1.vb.sigResized.connect(self.updateViews) 	
 		
+	def setup_register_monitor(self):
+		"""Setup the register monitor tab"""
+		try:
+			# Create register monitor widget
+			self.register_monitor = RegisterMonitorWidget()
+			
+			# Add as new tab to the existing tabWidget
+			self.tabWidget.addTab(self.register_monitor, "Registers")
+			
+			# Initialize with current device type (if known)
+			self.register_monitor.populate_register_list()
+			
+			print("Register monitor tab added successfully")
+		except Exception as e:
+			print(f"Error setting up register monitor: {e}")
+			traceback.print_exc()
 		
 	def updateViews(self):
 		self.p2.setGeometry(self.p1.vb.sceneBoundingRect())
@@ -700,8 +719,7 @@ class dps_GUI(QMainWindow):
 		self.serialconnected = False
 		try:
 			global dps
-			if not self.limits.port_set: 			# modified by christophjurczyk for automatic port scanning or set serial port
-				# Automatic port scan
+			if not self.limits.port_set: 			# modified by christophjurczyk for automatic port scanning or set serial port				# Automatic port scan
 				print("Looking for ports...")
 				for port in self.scan_serial_ports():
 					print("Trying port: " + port)
@@ -714,6 +732,9 @@ class dps_GUI(QMainWindow):
 							self.serialconnected = True
 							self.pushButton_connect.setText("Connected")
 							self.timer.start()
+							# Connect register monitor to DPS device
+							if hasattr(self, 'register_monitor'):
+								self.register_monitor.set_dps_device(dps)
 							if self.time_old == "":
 								self.time_old = time.time()
 							print([port], baudrate, slave_addr)
@@ -735,6 +756,9 @@ class dps_GUI(QMainWindow):
 						self.serialconnected = True
 						self.pushButton_connect.setText("Connected")
 						self.timer.start()
+						# Connect register monitor to DPS device
+						if hasattr(self, 'register_monitor'):
+							self.register_monitor.set_dps_device(dps)
 						if self.time_old == "":
 							self.time_old = time.time()
 						print([self.limits.port_set], baudrate, slave_addr)
@@ -743,7 +767,6 @@ class dps_GUI(QMainWindow):
 				except (OSError, serial.SerialException) as detail1:
 					print(datetime.datetime.now().strftime("%y-%m-%d %H:%M:%S"), "Error1 - ", detail1)
 					pass
-
 		except Exception as detail:
 			print(datetime.datetime.now().strftime("%y-%m-%d %H:%M:%S"), "Error - ", detail)
 			self.serial_disconnect("Try again !!!")
@@ -751,6 +774,9 @@ class dps_GUI(QMainWindow):
 	def serial_disconnect(self, status):
 		self.shutdown()
 		self.serialconnected = False
+		# Disconnect register monitor
+		if hasattr(self, 'register_monitor'):
+			self.register_monitor.set_dps_device(None)
 		self.mutex.unlock()
 		self.timer.stop()
 		self.pushButton_connect.setText(status)
@@ -764,4 +790,4 @@ widget = dps_GUI()
 widget.show()
 
 sys.exit(app.exec_())
-	
+
